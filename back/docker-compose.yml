@@ -1,0 +1,44 @@
+name: docgit
+# DB만 띄우기:   docker compose up -d db
+# DB + API 전부: docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: docgit
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-docgit}
+      POSTGRES_DB: docgit
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docgit -d docgit"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://docgit:${DB_PASSWORD:-docgit}@db:5432/docgit
+      JWT_SECRET: ${JWT_SECRET:-change-me-before-real-use}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      APP_URL: ${APP_URL:-http://localhost:5173}
+      STORAGE_DIR: /data/storage
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "${API_PORT:-4000}:4000"
+    volumes:
+      - storage:/data/storage
+
+volumes:
+  dbdata:
+  storage:
