@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { query, tx } from '../db.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { nextLabel } from '../lib/labels.js'
-import { readStored, removeStored, saveFile, sha256, filePath } from '../lib/storage.js'
+import { readStored, removeStored, saveFile, sha256, sendStored } from '../lib/storage.js'
 import { extOf, fileName, requireFile, upload } from '../middleware/upload.js'
 import { assertQuota, findVersion, insertParagraphs, touchProject, versionDtos, versionParagraphs } from '../repo.js'
 import { ATTACHMENT_EXTS, DOCUMENT_EXTS, extractDocument } from '../services/extract.js'
@@ -13,8 +13,6 @@ import { isUuid } from '../middleware/auth.js'
 export const versionsRouter = Router({ mergeParams: true })
 
 // 설치 경로에 점(.)으로 시작하는 폴더가 있어도 내려받을 수 있게 한다 (경로는 서버가 만든 값만 쓴다)
-const DOWNLOAD = { dotfiles: 'allow' }
-
 // 새 버전을 DB 에 기록한다 (이름 정하기 + 이전 버전 연결 + 문단 저장). 반드시 트랜잭션 안에서 호출.
 export async function createVersion(c, { projectId, userId, kind, title, file, extracted, parentRows }) {
   const { label, rename } = await nextLabel(c, projectId, parentRows.map((p) => p.label))
@@ -111,7 +109,7 @@ one.get('/', async (req, res) => {
 
 one.get('/file', async (req, res) => {
   const v = await findVersion({ query }, req.project.id, req.params.label)
-  res.download(filePath(v.storage_key), v.original_name, DOWNLOAD)
+  await sendStored(res, v.storage_key, v.original_name)
 })
 
 // 이 버전의 내용으로 되돌린다: 기존 버전은 지우지 않고, 같은 내용의 새 버전을 만든다.
@@ -178,7 +176,7 @@ attachmentsRouter.get('/:id/download', async (req, res) => {
   if (!isUuid(req.params.id)) throw notFound('첨부를 찾을 수 없습니다.')
   const { rows } = await query('SELECT name, storage_key FROM attachments WHERE id = $1 AND project_id = $2', [req.params.id, req.project.id])
   if (!rows[0]) throw notFound('첨부를 찾을 수 없습니다.')
-  res.download(filePath(rows[0].storage_key), rows[0].name, DOWNLOAD)
+  await sendStored(res, rows[0].storage_key, rows[0].name)
 })
 
 export { readStored }

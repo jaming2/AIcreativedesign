@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { query } from '../db.js'
 import { badRequest, forbidden, notFound } from '../lib/errors.js'
-import { filePath, removeStored, saveFile } from '../lib/storage.js'
+import { removeStored, saveFile, sendStored } from '../lib/storage.js'
 import { isUuid } from '../middleware/auth.js'
 import { extOf, fileName, requireFile, upload } from '../middleware/upload.js'
 import { assertQuota, touchProject } from '../repo.js'
@@ -44,7 +44,7 @@ async function find(req) {
 
 filesRouter.get('/:id/download', async (req, res) => {
   const f = await find(req)
-  res.download(filePath(f.storage_key), f.name, { dotfiles: 'allow' }) // 항상 "다운로드"로만 내려 준다 (브라우저가 파일을 실행하지 않게)
+  await sendStored(res, f.storage_key, f.name)
 })
 
 filesRouter.delete('/:id', async (req, res) => {

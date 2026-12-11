@@ -284,6 +284,11 @@ describe('버전 기록·비교·합치기', () => {
     const file = await api.request('GET', `${V('V3')}/file`, bearer(owner))
     assert.equal(file.status, 200)
     assert.ok(file.raw.toString('utf8').includes('58명'))
+    assert.match(file.headers.get('content-disposition'), /^attachment/)
+    // 파일은 서버 디스크가 아니라 DB 에 남는다 (재배포해도 사라지지 않게)
+    const { query } = await import('../src/db.js')
+    const stored = await query('SELECT count(*) AS n FROM stored_files s JOIN versions v ON v.storage_key = s.key WHERE v.project_id = $1', [pid])
+    assert.ok(stored.rows[0].n >= 4)
 
     // 비교 대상이 갈라진 버전이 아니면 비교만 된다
     const pair = await api.request('GET', `/api/projects/${pid}/compare?a=V1&b=V3`, bearer(owner))
