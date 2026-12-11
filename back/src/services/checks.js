@@ -1,5 +1,5 @@
 /**
- * 코드로 하는 점검 (파일명 규칙, 허용 형식, 개인정보 형태, 숫자 일관성).
+ * 코드로 하는 점검 (파일명 규칙, 허용 형식, 개인정보 형태, 분량, 숫자 일관성).
  * 규칙과 셈으로 대조할 수 있는 일이라 AI 를 쓰지 않는다. 결과는 항상 같다.
  * 결과 항목: { kind, status: 'pass' | 'fail' | 'warn', detail, paraIdx }  (paraIdx 는 0부터, 없으면 null)
  */
@@ -16,9 +16,10 @@ export function maskPii(text) {
 export function checkFileName(originalName, rule) {
   if (!rule?.trim()) return null
   const base = originalName.replace(/\.[^.]+$/, '')
-  const want = rule.trim().split('_').length
-  const got = base.split('_').filter(Boolean).length
-  const ok = got === want && !/\s/.test(base)
+  const want = rule.trim().split('_')
+  const got = base.split('_').filter(Boolean)
+  // 규칙의 “학번” 자리에는 숫자가 와야 한다
+  const ok = got.length === want.length && !/\s/.test(base) && want.every((w, i) => !w.includes('학번') || /^\d{6,10}$/.test(got[i]))
   return {
     kind: '파일명',
     status: ok ? 'pass' : 'fail',
@@ -72,12 +73,37 @@ export function checkNumbers(paragraphs) {
   return out.length ? out : [{ kind: '숫자 일관성', status: 'pass', detail: '같은 단위의 숫자가 서로 어긋나지 않습니다.', paraIdx: null }]
 }
 
-export function runBasicChecks({ originalName, ext, paragraphs, filenameRule, allowedExts }) {
+// 분량: 글자 수는 저장하지 않고 볼 때마다 센다. 기준은 공백 포함 글자 수
+export function checkLength(paragraphs, { minChars, maxChars } = {}) {
+  if (!minChars && !maxChars) return null
+  const total = paragraphs.reduce((n, p) => n + [...p.text].length, 0)
+  const noSpace = paragraphs.reduce((n, p) => n + [...p.text.replace(/\s/g, '')].length, 0)
+  const ok = (!minChars || total >= minChars) && (!maxChars || total <= maxChars)
+  const range = `${minChars ? `${minChars}자 이상` : ''}${minChars && maxChars ? ' ' : ''}${maxChars ? `${maxChars}자 이하` : ''}`
+  return {
+    kind: '분량',
+    status: ok ? 'pass' : 'fail',
+    detail: `본문 ${total}자(공백 제외 ${noSpace}자), 문단 ${paragraphs.length}개. 조건 “${range}”(공백 포함)${ok ? '에 맞습니다.' : '을 벗어났습니다.'}`,
+    paraIdx: null,
+  }
+}
+
+export function runBasicChecks({ originalName, ext, paragraphs, filenameRule, allowedExts, minChars, maxChars, attachments = [] }) {
   const out = []
   const name = checkFileName(originalName, filenameRule)
   if (name) out.push(name)
   const extension = checkExtension(ext, allowedExts)
   if (extension) out.push(extension)
-  if (paragraphs.length > 0) out.push(...checkPersonalInfo(paragraphs), ...checkNumbers(paragraphs))
+  // 이 버전에 붙인 제출용 PDF 도 파일명·형식을 확인한다
+  for (const a of attachments.filter((x) => x.ext === 'pdf')) {
+    for (const r of [checkFileName(a.name, filenameRule), checkExtension(a.ext, allowedExts)]) {
+      if (r) out.push({ ...r, detail: `[첨부 ${a.name}] ${r.detail}` })
+    }
+  }
+  if (paragraphs.length > 0) {
+    const length = checkLength(paragraphs, { minChars, maxChars })
+    if (length) out.push(length)
+    out.push(...checkPersonalInfo(paragraphs), ...checkNumbers(paragraphs))
+  }
   return out
 }

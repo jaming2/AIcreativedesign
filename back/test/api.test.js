@@ -409,7 +409,7 @@ describe('피드백·자료 보관·점검', () => {
     pid = (await api.request('POST', '/api/projects', { ...bearer(owner), json: { name: '기능 시험' } })).body.project.id
     await api.request('POST', `/api/projects/${pid}/members`, { ...bearer(owner), json: { username: member.username } })
     const text = ['응답자는 42명이다. 연락처 010-1234-5678', '총 58명이 참여했다.', '결론이다.']
-    await api.request('POST', `/api/projects/${pid}/versions`, { ...bearer(owner), files: { file: { data: Buffer.from(text.join('\n\n')), name: '과제_학번_이름.txt' } } })
+    await api.request('POST', `/api/projects/${pid}/versions`, { ...bearer(owner), files: { file: { data: Buffer.from(text.join('\n\n')), name: '과제_20260001_홍길동.txt' } } })
   })
 
   test('의견: 드래그한 글과 문단 범위, 글자 수 제한 없이 저장 / 반영 처리', async () => {

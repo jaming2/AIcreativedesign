@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-docgit}
       POSTGRES_DB: docgit
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432" # DB 는 내 컴퓨터에서만 접속
     volumes:
       - dbdata:/var/lib/postgresql/data
     healthcheck:

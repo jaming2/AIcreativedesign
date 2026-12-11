@@ -3,7 +3,7 @@ import { RequireAuth } from './auth.jsx'
 import Header from './components/Header.jsx'
 import ProjectLayout from './components/ProjectLayout.jsx'
 import Landing from './pages/Landing.jsx'
-import { FindPassword, Login, Signup } from './pages/Auth.jsx'
+import { FindPassword, Login, ResetPassword, Signup } from './pages/Auth.jsx'
 import Guide from './pages/Guide.jsx'
 import Projects from './pages/Projects.jsx'
 import NewProject from './pages/NewProject.jsx'
@@ -42,6 +42,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/find-password" element={<FindPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route element={<RequireAuth />}>
         <Route path="/guide" element={<Guide />} />
         <Route path="/projects" element={<Projects />} />

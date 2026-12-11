@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import './setup.js'
+import { readFile } from 'node:fs/promises'
 import { makeHwpx, sectionXml } from './helpers.js'
 
 const { threeWay, resolve, summarize } = await import('../src/services/merge.js')
@@ -10,6 +11,7 @@ const checks = await import('../src/services/checks.js')
 const ai = await import('../src/services/ai.js')
 
 const P = (...t) => t.map((x) => ({ kind: 'text', text: x }))
+const { runBasicChecks } = checks
 const kinds = (rows) => rows.map((r) => `${r.kind}:${r.baseStart}-${r.baseEnd}`).join(' ')
 
 test('합치기 판정: 설계서 사례 (A는 2·3문단, B는 3·5문단을 고침)', () => {
@@ -141,4 +143,49 @@ test('AI 호출: 응답을 받아 지적만 돌려준다 (가짜 서버)', async
   const r = await ai.askAi([{ text: 'a' }, { text: 'b' }], '조건', fake)
   assert.equal(r.length, 1)
   config.ai.apiKey = ''
+})
+
+// 실제 한글(2022)에서 설계서 3장 사례대로 만든 파일(samples/). 머리말·각주·표가 들어 있다
+const sample = (name) => readFile(new URL(`../../samples/${name}.hwpx`, import.meta.url))
+const sampleParas = async (buf) => (await extractHwpx(buf)).paragraphs
+const MANUAL = '설문은 10월 1일부터 10일까지 온라인으로 진행했으며, 응답자는 58명이다.'
+
+test('실제 한글 파일: 머리말·각주 글은 본문에 섞이지 않는다', async () => {
+  const paras = await sampleParas(await sample('V1'))
+  assert.equal(paras[0].text, '본 보고서는 조사 결과를 정리한 것이다.')
+  assert.ok(!paras.some((p) => p.text.includes('머리말') || p.text.includes('각주')))
+})
+
+test('실제 한글 파일: 합쳐도 머리말·각주가 남고, 각주 문단은 서식 확인 필요로 표시한다', async () => {
+  const [v1, a, b] = await Promise.all(['V1', 'V2-A', 'V2-B'].map(sample))
+  const rows = threeWay(await sampleParas(v1), await sampleParas(a), await sampleParas(b))
+  const choices = Object.fromEntries(rows.filter((r) => r.kind === 'conflict').map((r) => [r.id, { pick: 'manual', text: MANUAL }]))
+  const report = {}
+  const out = await writeHwpx(a, b, resolve(rows, choices).result, report)
+  const xml = await sectionXml(out)
+  assert.ok(xml.includes('머리말: 인공지능창의설계 조사 보고서'))
+  assert.ok(xml.includes('각주: 응답은 익명으로 받았다.'))
+  assert.equal(xml.match(/<hp:header\b/g).length, 1)
+  assert.equal(xml.match(/<hp:footNote\b/g).length, 1)
+  assert.equal((await sampleParas(out))[2].text, MANUAL)
+  assert.deepEqual(report.formatCheck, [3])
+})
+
+test('hwpx: 표 앞뒤에 새 문단을 넣어도 표가 복제되지 않는다', async () => {
+  const base = await makeHwpx(['처음 문단', { table: '표 내용' }, '끝 문단'])
+  const edited = await makeHwpx(['처음 문단', '표 앞의 새 문단', { table: '표 내용' }, '끝 문단'])
+  const rows = threeWay(await sampleParas(base), await sampleParas(base), await sampleParas(edited))
+  const out = await writeHwpx(base, edited, resolve(rows).result)
+  assert.deepEqual((await sampleParas(out)).map((p) => p.kind), ['text', 'text', 'table', 'text'])
+  assert.equal((await sectionXml(out)).match(/<hp:tbl>/g).length, 1)
+})
+
+test('점검: 분량, 학번 자리, 첨부 PDF 파일명', () => {
+  const items = runBasicChecks({
+    originalName: '보고서_이름_홍길동.hwpx', ext: 'hwpx', paragraphs: [{ text: '가나다라마' }],
+    filenameRule: '과제명_학번_이름', maxChars: 3, attachments: [{ name: '최종.pdf', ext: 'pdf' }],
+  })
+  assert.equal(items.find((r) => r.kind === '파일명').status, 'fail', '학번 자리에 숫자가 없다')
+  assert.equal(items.find((r) => r.kind === '분량').status, 'fail')
+  assert.ok(items.some((r) => r.detail.startsWith('[첨부 최종.pdf]') && r.status === 'fail'))
 })

@@ -7,6 +7,14 @@ import { useLoad } from '../hooks.js'
 import { fmtDate, fmtSize } from '../lib/format.js'
 
 const KIND = { first: '첫 버전', revision: '수정본', merge: '합친 버전', revert: '되돌림' }
+const HOW = {
+  auto_a: { auto: true, label: `수정본 1 자동` },
+  auto_b: { auto: true, label: `수정본 2 자동` },
+  same: { auto: true, label: '같은 수정 자동' },
+  a: { label: '수정본 1 선택' },
+  b: { label: '수정본 2 선택' },
+  manual: { label: '직접 입력' },
+}
 const READ = { done: '완료', empty: '본문 없음', unsupported: '읽을 수 없는 형식 (.hwp는 한글에서 .hwpx로 저장해 올려 주세요)' }
 
 export default function VersionDetail() {
@@ -42,7 +50,10 @@ export default function VersionDetail() {
     try { await fn() } catch (e) { setActionError(e) }
   }
 
-  const how = (merge?.log ?? []).reduce((acc, l) => ({ ...acc, [l.how.startsWith('auto') || l.how === 'same' ? 'auto' : 'manual']: (acc[l.how.startsWith('auto') || l.how === 'same' ? 'auto' : 'manual'] ?? 0) + 1 }), {})
+  const picks = (merge?.log ?? []).filter((l) => l.how !== 'format_check')
+  const formats = (merge?.log ?? []).filter((l) => l.how === 'format_check').map((l) => l.para)
+  const autoCount = picks.filter((l) => HOW[l.how]?.auto).length
+  const chars = paragraphs.reduce((n, p) => n + [...p.text].length, 0)
 
   return (
     <>
@@ -79,7 +90,12 @@ export default function VersionDetail() {
               {merge && (
                 <tr>
                   <th>합치기 기록</th>
-                  <td>원본 {merge.base} · {merge.a} + {merge.b} · 자동 {how.auto ?? 0}건, 직접 선택 {how.manual ?? 0}건</td>
+                  <td>
+                    원본 {merge.base} · {merge.a} + {merge.b} · 자동 {autoCount}건, 직접 선택 {picks.length - autoCount}건
+                    <div className="muted small">
+                      {picks.map((l) => `원본 ${l.baseStart + 1}문단 ${HOW[l.how]?.label ?? l.how}`).join(', ')}
+                    </div>
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -111,12 +127,15 @@ export default function VersionDetail() {
 
       <div className="section">
         <div className="box">
-          <div className="box-head"><h3>본문 (문단 {paragraphs.length}개)</h3></div>
+          <div className="box-head"><h3>본문 (문단 {paragraphs.length}개 · {chars}자)</h3></div>
           {paragraphs.length === 0 && <div className="empty">읽을 수 있는 본문이 없습니다.</div>}
           {paragraphs.map((p) => (
             <div key={p.index} className="prow" style={{ gridTemplateColumns: '52px 1fr' }}>
               <span className="pid">{p.index}문단</span>
-              <p>{p.text}</p>
+              <div>
+                <p>{p.text}</p>
+                {formats.includes(p.index) && <span className="tag warn">서식 확인 필요</span>}
+              </div>
             </div>
           ))}
         </div>

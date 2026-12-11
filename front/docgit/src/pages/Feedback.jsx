@@ -58,6 +58,7 @@ export default function Feedback() {
   const [active, setActive] = useState(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(null)
+  const [doneIn, setDoneIn] = useState({}) // 의견별 '반영한 버전' 선택값
   const docRef = useRef(null)
   const floatRef = useRef(null)
 
@@ -132,10 +133,13 @@ export default function Feedback() {
     setBusy(false)
   }
 
+  // 어느 버전에서 반영했는지 고른다. 처음 값은 가장 최근 버전
+  const doneVersion = (f) => doneIn[f.id] ?? versions[0].label
+
   const setState = async (f, state) => {
     setProblem(null)
     try {
-      await api.patch(`/projects/${pid}/feedback/${f.id}`, { state, ...(state === 'done' ? { doneInVersion: f.version } : {}) })
+      await api.patch(`/projects/${pid}/feedback/${f.id}`, { state, ...(state === 'done' ? { doneInVersion: doneVersion(f) } : {}) })
       refresh()
     } catch (err) {
       setProblem(err)
@@ -237,7 +241,10 @@ export default function Feedback() {
                 <div className="fbmeta">
                   <span className="faint small">{f.createdBy.username} · {fmtDate(f.createdAt)}</span>
                   {f.state === 'open' ? (
-                    <span className="row" style={{ gap: 6 }}>
+                    <span className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                      <select className="select" aria-label="반영한 버전" title="반영한 버전" style={{ width: 90 }} value={doneVersion(f)} onChange={(e) => setDoneIn((m) => ({ ...m, [f.id]: e.target.value }))}>
+                        {versions.map((v) => <option key={v.label} value={v.label}>{v.label}</option>)}
+                      </select>
                       <button className="btn sm" onClick={() => setState(f, 'dismissed')}>반영 안 함</button>
                       <button className="btn sm primary" onClick={() => setState(f, 'done')}>반영 완료</button>
                     </span>

@@ -60,13 +60,16 @@ versionChecksRouter.get('/', async (req, res) => {
 const basicBody = z.object({
   filenameRule: z.string().trim().max(100).optional(), // 예: 과제명_학번_이름
   allowedExts: z.array(z.string().trim().max(10)).max(10).optional(), // 예: ['hwpx', 'pdf']
+  minChars: z.number().int().min(1).max(1000000).optional(), // 분량 조건 (공백 포함 글자 수)
+  maxChars: z.number().int().min(1).max(1000000).optional(),
 })
 
 versionChecksRouter.post('/basic', async (req, res) => {
   const body = basicBody.parse(req.body ?? {})
   const v = await findVersion({ query }, req.project.id, req.params.label)
   const paragraphs = v.extract_status === 'done' ? await versionParagraphs({ query }, v.id) : []
-  const items = runBasicChecks({ originalName: v.original_name, ext: v.ext, paragraphs, filenameRule: body.filenameRule, allowedExts: body.allowedExts })
+  const { rows: attachments } = await query('SELECT name, ext FROM attachments WHERE version_id = $1 ORDER BY created_at', [v.id])
+  const items = runBasicChecks({ originalName: v.original_name, ext: v.ext, paragraphs, attachments, ...body })
   if (items.length === 0) throw badRequest('점검할 조건을 하나 이상 입력해 주세요. (파일 이름 형식, 허용 형식)', 'no_rules')
   const rows = await save({ query }, { projectId: req.project.id, versionId: v.id, userId: req.user.id, source: 'code', items })
   res.status(201).json({ version: v.label, results: rows.map((r) => dto(r, v.label)) })

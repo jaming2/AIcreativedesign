@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { ErrorNote } from '../components/Status.jsx'
@@ -89,6 +89,27 @@ export function Signup() {
   )
 }
 
+// 재설정 링크(/reset-password?token=...)로 들어와 새 비밀번호를 정한다
+export function ResetPassword() {
+  const [params] = useSearchParams()
+  const [done, setDone] = useState(false)
+  const [{ busy, error }, submit] = useSubmit(async (f) => {
+    await api.post('/auth/reset', { token: params.get('token') ?? '', password: f.get('password') })
+    setDone(true)
+  })
+  return (
+    <AuthShell title="새 비밀번호 정하기" foot={<Link to="/login">로그인으로 가기</Link>}>
+      {done ? <div className="note">비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.</div> : (
+        <form onSubmit={submit}>
+          <label className="field"><span>새 비밀번호</span><input className="input" name="password" type="password" required minLength={8} maxLength={72} placeholder="8자 이상" autoComplete="new-password" /></label>
+          {error && <div style={{ marginTop: 12 }}><ErrorNote error={error} /></div>}
+          <button className="btn primary lg" disabled={busy}>{busy ? '바꾸는 중…' : '비밀번호 바꾸기'}</button>
+        </form>
+      )}
+    </AuthShell>
+  )
+}
+
 export function FindPassword() {
   const [sent, setSent] = useState(false)
   const [{ busy, error }, submit] = useSubmit(async (f) => {
@@ -100,7 +121,7 @@ export function FindPassword() {
       <form onSubmit={submit}>
         <label className="field"><span>아이디</span><input className="input" name="username" required /></label>
         <label className="field"><span>이메일</span><input className="input" name="email" type="email" required /></label>
-        {sent && <div className="note" style={{ marginTop: 16 }}>입력한 정보가 맞다면 이메일로 안내를 보냈습니다.</div>}
+        {sent && <div className="note" style={{ marginTop: 16 }}>입력한 정보가 맞다면 재설정 링크를 만들었습니다. 이 버전은 메일 발송이 연결되지 않아, 링크는 서버 실행 창에 표시됩니다.</div>}
         {error && <div style={{ marginTop: 12 }}><ErrorNote error={error} /></div>}
         <button className="btn primary lg" disabled={busy}>{busy ? '보내는 중…' : '재설정 안내 받기'}</button>
       </form>

@@ -44,7 +44,7 @@ async function find(req) {
 
 filesRouter.get('/:id/download', async (req, res) => {
   const f = await find(req)
-  res.download(filePath(f.storage_key), f.name) // 항상 "다운로드"로만 내려 준다 (브라우저가 파일을 실행하지 않게)
+  res.download(filePath(f.storage_key), f.name, { dotfiles: 'allow' }) // 항상 "다운로드"로만 내려 준다 (브라우저가 파일을 실행하지 않게)
 })
 
 filesRouter.delete('/:id', async (req, res) => {

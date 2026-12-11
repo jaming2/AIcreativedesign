@@ -24,6 +24,8 @@ function VersionPick({ versions, value, onChange, width }) {
 function Basic({ pid, versions, label, setLabel }) {
   const [rule, setRule] = useState('과제명_학번_이름')
   const [exts, setExts] = useState('hwpx, pdf')
+  const [min, setMin] = useState('')
+  const [max, setMax] = useState('')
   const saved = useLoad(() => api.get(`/projects/${pid}/versions/${label}/checks`), [pid, label])
   const [fresh, setFresh] = useState(null) // 이번에 실행한 결과 { label, items }
   const [busy, setBusy] = useState(false)
@@ -34,7 +36,7 @@ function Basic({ pid, versions, label, setLabel }) {
     setProblem(null)
     try {
       const allowedExts = exts.split(/[\s,;]+/).map((x) => x.replace(/^\./, '')).filter(Boolean)
-      const r = await api.post(`/projects/${pid}/versions/${label}/checks/basic`, { filenameRule: rule.trim() || undefined, allowedExts: allowedExts.length ? allowedExts : undefined })
+      const r = await api.post(`/projects/${pid}/versions/${label}/checks/basic`, { filenameRule: rule.trim() || undefined, allowedExts: allowedExts.length ? allowedExts : undefined, minChars: Number(min) || undefined, maxChars: Number(max) || undefined })
       setFresh({ label, items: r.results })
     } catch (e) {
       setProblem(e)
@@ -55,6 +57,14 @@ function Basic({ pid, versions, label, setLabel }) {
           <label className="field" style={{ margin: 0, width: 200 }}>
             <span>제출할 수 있는 파일 형식</span>
             <input className="input" value={exts} onChange={(e) => setExts(e.target.value)} placeholder="예: hwpx, pdf" />
+          </label>
+          <label className="field" style={{ margin: 0, width: 110 }}>
+            <span>최소 글자 수</span>
+            <input className="input" type="number" min="1" value={min} onChange={(e) => setMin(e.target.value)} placeholder="선택" />
+          </label>
+          <label className="field" style={{ margin: 0, width: 110 }}>
+            <span>최대 글자 수</span>
+            <input className="input" type="number" min="1" value={max} onChange={(e) => setMax(e.target.value)} placeholder="선택" />
           </label>
           <VersionPick versions={versions} value={label} onChange={setLabel} width={220} />
           <button className="btn primary" style={{ alignSelf: 'flex-end' }} onClick={run} disabled={busy}>{busy ? '점검 중…' : '점검하기'}</button>

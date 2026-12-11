@@ -73,7 +73,7 @@ export default function UploadVersion() {
         <label className="drop" style={{ display: 'block', cursor: 'pointer' }}>
           <b>{file ? file.name : '파일을 끌어다 놓거나 클릭해서 선택'}</b>
           <span className="muted small">
-            {mode === 'doc' ? '.hwpx  .txt  .md  .docx  .hwp(읽기 전용)' : '.pdf  .pptx — 고른 버전에 붙어 보관됩니다'}
+            {mode === 'doc' ? '.hwpx  .txt  .md  .docx  .hwp(보관만)' : '.pdf  .pptx — 고른 버전에 붙어 보관됩니다'}
           </span>
           <input type="file" accept={accept} hidden onChange={(e) => setFile(e.target.files[0] ?? null)} />
         </label>
@@ -104,7 +104,7 @@ export default function UploadVersion() {
         )}
 
         {file?.name.toLowerCase().endsWith('.hwp') && (
-          <div className="note warn">.hwp는 본문 추출과 읽기만 가능합니다. 합치려면 한글에서 .hwpx로 저장해 올려 주세요.</div>
+          <div className="note warn">.hwp는 보관만 되고 본문을 읽지 못합니다. 비교·합치기를 하려면 한글에서 .hwpx로 저장해 올려 주세요.</div>
         )}
         {notice && (
           <div className="note">

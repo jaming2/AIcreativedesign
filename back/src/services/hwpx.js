@@ -35,7 +35,50 @@ function topLevelParagraphs(xml) {
   return spans
 }
 
-function describe(chunk) {
+/**
+ * <hp:ctrl> 안에는 머리말·꼬리말·각주·미주처럼 "본문이 아닌 글"이 들어 있다. (설계서 2-3: 바탕 파일 것을 유지)
+ * 본문 글자를 읽거나 바꾸기 전에 잠시 빼 두었다가, 쓸 때 그대로 되돌려 놓는다.
+ */
+function stashControls(xml) {
+  const re = /<hp:ctrl(?=[\s>/])[^>]*?(\/?)>|<\/hp:ctrl>/g
+  const controls = []
+  let body = ''
+  let depth = 0
+  let start = 0
+  let pos = 0
+  let m
+  const put = (from, to) => {
+    body += xml.slice(pos, from) + `<!--ctrl:${controls.length}-->`
+    controls.push(xml.slice(from, to))
+    pos = to
+  }
+  while ((m = re.exec(xml))) {
+    if (m[0] === '</hp:ctrl>') {
+      if (--depth === 0) put(start, m.index + m[0].length)
+    } else if (m[1] === '/') {
+      if (depth === 0) put(m.index, m.index + m[0].length)
+    } else if (depth++ === 0) start = m.index
+  }
+  body += xml.slice(pos)
+  const restore = (t) => t.replace(/<!--ctrl:(\d+)-->/g, (_, i) => controls[Number(i)])
+  return { body, controls, restore }
+}
+
+// 문단 첫머리에 있어야 하는 쪽 설정(단·머리말·꼬리말). 각주처럼 문장에 딸린 것은 제외한다.
+const PAGE_CONTROL = /^<hp:ctrl[^>]*>\s*<hp:(colPr|header|footer)\b/
+
+// 글자 모양이 두 가지 이상이거나 각주가 달린 문단은, 글자를 바꾸면 모양·위치가 달라질 수 있다
+function needsFormatCheck(xml) {
+  const { body, controls } = stashControls(xml)
+  const shapes = new Set()
+  for (const run of body.matchAll(/<hp:run\b[^>]*?charPrIDRef="(\d+)"[^>]*?(?<!\/)>([\s\S]*?)<\/hp:run>/g)) {
+    if (/<hp:t(\s[^>]*)?>[\s\S]*?[^\s<][\s\S]*?<\/hp:t>/.test(run[2])) shapes.add(run[1])
+  }
+  return shapes.size > 1 || controls.some((c) => /<hp:(footNote|endNote)\b/.test(c))
+}
+
+function describe(source) {
+  const chunk = stashControls(source).body
   const isTable = chunk.includes('<hp:tbl')
   const isImage = !isTable && /<hp:(pic|ole|container)\b/.test(chunk)
   const parts = []
@@ -89,9 +132,11 @@ export async function extractHwpx(buf) {
 }
 
 // 문단 XML 의 글자만 바꾼다. 글자 모양은 문단의 첫 글자 모양으로 통일된다.
-function withText(xml, text, { stripControls }) {
-  let out = xml.replace(/<hp:linesegarray[\s\S]*?<\/hp:linesegarray>/g, '') // 줄 배치 캐시는 한글이 다시 계산한다
-  if (stripControls) out = out.replace(/<hp:secPr[\s\S]*?<\/hp:secPr>/g, '').replace(/<hp:ctrl>[\s\S]*?<\/hp:ctrl>/g, '')
+// stripControls: 다른 문단의 서식을 빌려 새 문단을 만들 때는 쪽 설정·머리말·각주를 복제하지 않는다
+function withText(source, text, { stripControls }) {
+  const { body: xml, restore } = stashControls(source.replace(/<hp:linesegarray[\s\S]*?<\/hp:linesegarray>/g, '')) // 줄 배치 캐시는 한글이 다시 계산한다
+  let out = xml
+  if (stripControls) out = out.replace(/<!--ctrl:\d+-->/g, '').replace(/<hp:secPr[\s\S]*?<\/hp:secPr>/g, '')
   const body = text.split('\n').map(escapeXml).join('<hp:lineBreak/>')
   let placed = false
   out = out.replace(/<hp:t(\s[^>]*)?>[\s\S]*?<\/hp:t>|<hp:t(\s[^>]*)?\/>/g, (_, a1, a2) => {
@@ -103,45 +148,109 @@ function withText(xml, text, { stripControls }) {
     if (/<hp:run\b[^>]*\/>/.test(out)) out = out.replace(/(<hp:run\b[^>]*?)\/>/, `$1><hp:t>${body}</hp:t></hp:run>`)
     else out = out.replace(/(<hp:run\b[^>]*>)/, `$1<hp:t>${body}</hp:t>`)
   }
-  return out
+  return restore(out)
+}
+
+// 새 문단이 서식을 빌릴 "글 문단"을 찾는다. 표·그림 문단을 빌리면 표가 복제되므로 앞쪽, 없으면 뒤쪽의 글 문단을 쓴다
+function textTemplate(items, i) {
+  for (let k = i ?? 0; k >= 0; k--) if (items[k]?.kind === 'text') return k
+  for (let k = (i ?? 0) + 1; k < items.length; k++) if (items[k].kind === 'text') return k
+  return null
+}
+
+// 수정본 2에서 가져온 그림은 파일(BinData)과 목록(content.hpf)까지 함께 옮겨야 한글에서 열린다
+async function imageImporter(A, B) {
+  const manifest = async (doc) => (await doc.zip.file('Contents/content.hpf')?.async('string')) ?? ''
+  const itemsOf = (hpf) =>
+    new Map(
+      [...hpf.matchAll(/<opf:item\b[^>]*>/g)].map(([tag]) => {
+        const attr = (n) => new RegExp(`\\s${n}="([^"]*)"`).exec(tag)?.[1]
+        return [attr('id'), { tag, href: attr('href') }]
+      }),
+    )
+  let aHpf = await manifest(A)
+  const aItems = itemsOf(aHpf)
+  const bItems = B ? itemsOf(await manifest(B)) : new Map()
+  const moved = new Map()
+  let seq = 0
+
+  async function move(id) {
+    if (moved.has(id)) return moved.get(id)
+    const from = bItems.get(id)
+    const data = from?.href && (await B.zip.file(from.href)?.async('nodebuffer'))
+    if (!data) return id
+    const mine = aItems.get(id)
+    let to = id
+    if (!mine || !(await A.zip.file(mine.href)?.async('nodebuffer'))?.equals(data)) {
+      while (aItems.has(to)) to = `${id}_b${++seq}`
+      const href = from.href.replace(/[^/]+(?=\.[^./]+$)/, to)
+      A.zip.file(href, data)
+      const tag = from.tag.replace(`id="${id}"`, `id="${to}"`).replace(`href="${from.href}"`, `href="${href}"`)
+      aHpf = aHpf.replace('</opf:manifest>', `${tag}</opf:manifest>`)
+      A.zip.file('Contents/content.hpf', aHpf)
+      aItems.set(to, { tag, href })
+    }
+    moved.set(id, to)
+    return to
+  }
+
+  return async (xml) => {
+    for (const [, id] of [...xml.matchAll(/binaryItemIDRef="([^"]+)"/g)]) {
+      const to = await move(id)
+      if (to !== id) xml = xml.replaceAll(`binaryItemIDRef="${id}"`, `binaryItemIDRef="${to}"`)
+    }
+    return xml
+  }
 }
 
 /**
  * 합친 결과를 A 파일 바탕으로 다시 쓴다.
- * result: [{ text, kind, a, b }]  a/b 는 그 문단이 A/B 의 몇 번째 문단에서 왔는지(없으면 null), tpl 은 서식을 빌릴 A 문단
+ * result: [{ text, kind, a, b, tpl }]  a/b 는 그 문단이 A/B 의 몇 번째 문단에서 왔는지(없으면 null), tpl 은 서식을 빌릴 A 문단
+ * report.formatCheck 에는 "서식 확인 필요" 문단의 번호(1부터)가 담긴다
  */
-export async function writeHwpx(aBuf, bBuf, result) {
+export async function writeHwpx(aBuf, bBuf, result, report = {}) {
   const A = await parseHwpx(aBuf)
   const B = bBuf ? await parseHwpx(bBuf) : null
+  const importImages = await imageImporter(A, B)
   const used = new Set()
+  const fromA = new Set(result.map((r) => r.a).filter((a) => a != null))
   const bySection = A.sections.map(() => [])
+  report.formatCheck = []
 
-  for (const r of result) {
+  for (const [n, r] of result.entries()) {
     const useB = r.kind !== 'text' && r.a == null && r.b != null && B
-    const src = useB ? B.items[r.b] : A.items[r.tpl ?? r.a]
+    let t = r.tpl ?? r.a
+    if (r.kind === 'text' && A.items[t]?.kind !== 'text') t = textTemplate(A.items, t)
+    const src = useB ? B.items[r.b] : A.items[t]
     if (!src) continue
     const secIdx = useB ? Math.min(B.items[r.b].section, A.sections.length - 1) : src.section
     let xml
-    if (r.kind !== 'text') {
+    if (useB) {
+      xml = await importImages(src.xml + src.trail)
+    } else if (r.kind !== 'text') {
       xml = src.xml + src.trail
-    } else if (!useB && r.a != null && src.text === r.text && !used.has(r.a)) {
+      used.add(t)
+    } else if (r.a != null && r.a === t && src.text === r.text && !used.has(t)) {
       xml = src.xml + src.trail
-      used.add(r.a)
+      used.add(t)
     } else {
-      const first = !used.has(r.tpl ?? r.a)
-      xml = withText(src.xml, r.text, { stripControls: !first }) + (first ? src.trail : '')
-      used.add(r.tpl ?? r.a)
+      // 이 문단 자리를 이어받으면 각주·빈 줄을 함께 가져오고, 서식만 빌리는 새 문단이면 가져오지 않는다
+      const owner = !used.has(t) && (r.a === t || !fromA.has(t))
+      xml = withText(src.xml, r.text, { stripControls: !owner }) + (owner ? src.trail : '')
+      if (owner) used.add(t)
+      if (needsFormatCheck(src.xml)) report.formatCheck.push(n + 1)
     }
     bySection[secIdx].push(xml)
   }
 
-  // 구역 머리의 쪽 설정(secPr)이 든 문단이 결과에서 빠졌다면, 첫 문단에 옮겨 붙여 파일이 깨지지 않게 한다
+  // 구역 첫머리의 쪽 설정(secPr·머리말)이 든 문단이 결과에서 빠졌다면, 첫 문단에 옮겨 붙여 파일이 깨지지 않게 한다
   A.sections.forEach((s, i) => {
     const out = bySection[i]
     const holder = A.items.find((it) => it.section === i && it.xml.includes('<hp:secPr'))
     if (holder && out.length > 0 && !out.some((x) => x.includes('<hp:secPr'))) {
       const sec = /<hp:secPr[\s\S]*?<\/hp:secPr>/.exec(holder.xml)?.[0]
-      if (sec) out[0] = out[0].replace(/(<hp:run\b[^>]*>)/, `$1${sec}`)
+      const page = stashControls(holder.xml).controls.filter((c) => PAGE_CONTROL.test(c)).join('')
+      if (sec) out[0] = out[0].replace(/(<hp:run\b[^>]*>)/, (m) => m + sec + page)
     }
   })
 

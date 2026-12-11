@@ -109,8 +109,12 @@ compareRouter.post('/merge', async (req, res) => {
 
   const aBuf = await readStored(A.storage_key)
   let out
-  if (A.ext === 'hwpx') out = await writeHwpx(aBuf, await readStored(B.storage_key), result)
-  else out = writeTxt(result, extractTxt(aBuf).meta.sep)
+  if (A.ext === 'hwpx') {
+    const report = {}
+    out = await writeHwpx(aBuf, await readStored(B.storage_key), result, report)
+    // 설계서 2-3: 글자 모양·각주 위치가 달라질 수 있는 문단은 기록에 남겨 화면에서 알려 준다
+    for (const para of report.formatCheck) log.push({ how: 'format_check', para })
+  } else out = writeTxt(result, extractTxt(aBuf).meta.sep)
   await assertQuota({ query }, req.project.id, out.length)
 
   const extracted = await extractDocument(A.ext, out) // 실제로 쓴 파일에서 다시 문단을 읽어 저장한다

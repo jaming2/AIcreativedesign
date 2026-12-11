@@ -5,7 +5,7 @@ import PageHead from '../components/PageHead.jsx'
 import { ErrorNote, Loading } from '../components/Status.jsx'
 import { useLoad } from '../hooks.js'
 import Paragraphs from '../components/Paragraphs.jsx'
-import { KIND, where } from '../lib/compare.js'
+import { rowLabel, where } from '../lib/compare.js'
 
 export default function Merge() {
   const { base, pid, reloadProject } = useOutletContext()
@@ -109,7 +109,7 @@ export default function Merge() {
             <div key={row.id} className="prow">
               <span className="pid" style={{ whiteSpace: 'normal' }}>{where(row)}</span>
               <div><Paragraphs items={row.result} base={row.base} /></div>
-              <span className="tag blue" style={{ alignSelf: 'start', justifySelf: 'end', whiteSpace: 'nowrap' }}>{KIND[row.kind][0]}</span>
+              <span className="tag blue" style={{ alignSelf: 'start', justifySelf: 'end', whiteSpace: 'nowrap' }}>{rowLabel(row)}</span>
             </div>
           ))}
         </div>

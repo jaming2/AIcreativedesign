@@ -6,7 +6,7 @@ import StepTitle from '../components/StepTitle.jsx'
 import { ErrorNote, Loading } from '../components/Status.jsx'
 import Paragraphs from '../components/Paragraphs.jsx'
 import { useLoad } from '../hooks.js'
-import { KIND, where } from '../lib/compare.js'
+import { KIND, rowLabel, where } from '../lib/compare.js'
 import { latestSiblings } from '../lib/layout.js'
 
 export default function Compare() {
@@ -98,7 +98,7 @@ export default function Compare() {
                           </>
                         )}
                       </div>
-                      <span className={`tag ${KIND[row.kind][1]}`} style={{ alignSelf: 'start', justifySelf: 'end', whiteSpace: 'nowrap' }}>{KIND[row.kind][0]}</span>
+                      <span className={`tag ${KIND[row.kind][1]}`} style={{ alignSelf: 'start', justifySelf: 'end', whiteSpace: 'nowrap' }}>{rowLabel(row)}</span>
                     </div>
                   ))}
                 </div>

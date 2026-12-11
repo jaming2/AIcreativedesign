@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import Logo from './Logo.jsx'
 
-const PUBLIC = ['/', '/login', '/signup', '/find-password']
+const PUBLIC = ['/', '/login', '/signup', '/find-password', '/reset-password']
 
 export default function Header() {
   const { pathname } = useLocation()

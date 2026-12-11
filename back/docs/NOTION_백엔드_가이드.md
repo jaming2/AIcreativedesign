@@ -29,7 +29,7 @@ back/
 │  ├─ middleware/       로그인 확인, 오류 처리, 파일 업로드
 │  └─ lib/              저장소, 버전 이름 붙이기, 오류 모양
 ├─ db/migrations/       DB 구조를 만드는 SQL (001_init.sql ...)
-├─ test/                자동 시험 (34개)
+├─ test/                자동 시험 (41개)
 ├─ docker-compose.yml   DB(+API) 실행 설정
 ├─ Dockerfile           API 이미지 만드는 법
 └─ .env.example         설정값 견본
@@ -59,7 +59,7 @@ back/
 
 ## 3. 처음 실행하기 (Windows)
 
-준비물: Node.js 22 이상, Docker Desktop(실행 중이어야 함)
+준비물: Node.js 22.12 이상, Docker Desktop(실행 중이어야 함)
 
 ```powershell
 cd back
@@ -262,7 +262,7 @@ docker compose exec -T db sh -c "psql -U docgit -d docgit -q -f /tmp/backup.sql"
 
 - `username`: 영문·숫자·밑줄 4~20자 / `password`: 8~72자
 - 응답 `201`: `{ "token": "...", "user": { "id", "username", "name", "email" } }`
-- 이미 초대받은 이메일로 가입하면 해당 프로젝트에 자동으로 참여됩니다.
+
 
 로그인 요청 `{ "username": "gildong_1", "password": "..." }` → 응답 `200` 가입과 같은 모양, 틀리면 `401`
 
@@ -386,6 +386,7 @@ docker compose exec -T db sh -c "psql -U docgit -d docgit -q -f /tmp/backup.sql"
 - `choices`의 키는 충돌 행의 `id`입니다. 충돌이 하나라도 남아 있으면 `400 unresolved_conflicts`로 저장되지 않습니다.
 - 표·그림이 든 충돌 문단은 `manual`을 쓸 수 없습니다 (`manualAllowed: false`). `a` 또는 `b` 전체 중에서 고릅니다.
 - 결과는 `a` 버전의 파일을 바탕으로 만들고, 새 버전(`kind: merge`, 이전 버전 2개)과 합치기 기록 `log`를 돌려줍니다 (`201`).
+- `.hwpx`를 합칠 때 글자 모양·각주 위치가 달라질 수 있는 문단은 `log`에 `{ "how": "format_check", "para": 3 }`으로 남습니다. 화면에는 “서식 확인 필요”로 표시합니다.
 - `log` 예: `[{ "row": 1, "baseStart": 1, "how": "auto_a" }, { "row": 2, "how": "manual" }, { "row": 4, "how": "auto_b" }]`
 
 ### 6-6. 피드백 (의견)
@@ -440,7 +441,8 @@ docker compose exec -T db sh -c "psql -U docgit -d docgit -q -f /tmp/backup.sql"
 | PATCH | `/projects/:pid/checks/:id` | 지적이 맞는지 확인 `{ "review": 값 }` (`confirmed` / `rejected` / `unreviewed`) |
 
 기본 점검 요청 `{ "filenameRule": "과제명_학번_이름", "allowedExts": ["hwpx", "pdf"] }` (둘 다 선택)
-- 파일 이름 형식 확인(`_`로 나눈 칸 수), 허용 형식 확인
+- 파일 이름 형식 확인(`_`로 나눈 칸 수, “학번” 자리는 숫자), 허용 형식 확인. 버전에 첨부한 `.pdf`도 같은 규칙으로 확인
+- 분량 조건 `minChars` `maxChars`(선택, 공백 포함 글자 수)
 - 주민등록번호·전화번호 형태의 글자 찾기 (결과에는 가려서 표시: `010-****-5678`)
 - 같은 단위 숫자가 문서 안에서 서로 다른지 확인 (예: 42명 / 58명)
 
@@ -509,7 +511,7 @@ npm test
 ```
 
 - 시험 전용 DB(`docgit_test`)를 따로 만들어 쓰므로 실제 데이터는 건드리지 않습니다.
-- 가입 → 프로젝트 → 업로드 → 비교 → 합치기 → 되돌리기 → 첨부·PDF 변환 → 의견 → 점검 → 삭제까지 34개 시험이 들어 있습니다.
+- 가입 → 프로젝트 → 업로드 → 비교 → 합치기 → 되돌리기 → 첨부·PDF 변환 → 의견 → 점검 → 삭제까지 41개 시험이 들어 있습니다.
 
 ## 9. 배포 가이드
 
@@ -563,7 +565,7 @@ api.내도메인.com {
 |---|---|
 | `.hwp` | 본문을 읽지 못합니다. 보관·이력만 되고, 한글에서 `.hwpx`로 저장해 올리도록 안내합니다. |
 | `.hwpx` 합치기 서식 | 글자만 바꾸고 문단 모양은 바탕 파일(수정본 1)을 따릅니다. 바뀐 문단의 글자 모양은 첫 글자 모양으로 통일될 수 있습니다. 새 문단은 앞 문단 모양을 따릅니다. 표·그림은 셀 단위가 아니라 문단 전체를 수정본 1·2 중에서 고릅니다. |
-| 실제 한글 파일 시험 | 자동 시험은 한글 파일과 같은 구조로 만든 시험용 파일로 했습니다. **실제 한글에서 만든 `.hwpx`를 합친 뒤 한글에서 열어 보는 확인은 직접 한 번 해 보셔야 합니다.** 열리지 않으면 그 파일을 알려 주세요. |
+| 실제 한글 파일 시험 | 한글 2022에서 만든 `.hwpx`(머리말·각주·표·그림)를 합친 뒤 한글에서 열어 확인했습니다. 시험 파일은 `samples/`에 있습니다. 다단·글상자·수식 등은 확인하지 않았습니다. |
 | `.docx` | 비교만 가능합니다. 합치기는 하지 않습니다(워드의 공동 편집 사용). |
 | PDF 변환 | `.txt` `.md`만 서버에서 변환합니다. `.hwpx`는 한글에서 PDF로 저장해 첨부해야 합니다. |
 | 메일 | 비밀번호 찾기 메일은 아직 서버 로그에만 출력됩니다. |
