@@ -20,3 +20,5 @@ process.env.STORAGE_DIR = mkdtempSync(path.join(os.tmpdir(), 'docgit-test-'))
 process.env.RATE_LIMIT = 'off'
 process.env.NODE_ENV = 'test'
 process.env.ANTHROPIC_API_KEY = ''
+process.env.GEMINI_API_KEY = '' // 시험은 실제 AI 를 부르지 않는다
+process.env.AI_MODEL = ''

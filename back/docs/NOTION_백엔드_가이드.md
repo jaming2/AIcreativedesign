@@ -29,7 +29,7 @@ back/
 │  ├─ middleware/       로그인 확인, 오류 처리, 파일 업로드
 │  └─ lib/              저장소, 버전 이름 붙이기, 오류 모양
 ├─ db/migrations/       DB 구조를 만드는 SQL (001_init.sql ...)
-├─ test/                자동 시험 (41개)
+├─ test/                자동 시험 (42개)
 ├─ docker-compose.yml   DB(+API) 실행 설정
 ├─ Dockerfile           API 이미지 만드는 법
 └─ .env.example         설정값 견본
@@ -55,7 +55,7 @@ back/
 
 **AI는 필요한 곳에만**
 - 합치기 판정, 문단 비교, 파일명·개인정보·숫자 점검은 모두 일반 코드입니다. 같은 입력이면 항상 같은 결과가 나옵니다.
-- 과제 조건 충족·용어 통일·구조 제안만 외부 AI(Claude)에 맡기고, 키가 없거나 실패하면 "미실시"로 남기고 나머지는 그대로 동작합니다.
+- 과제 조건 충족·용어 통일·구조 제안만 외부 AI(Gemini 또는 Claude)에 맡기고, 키가 없거나 실패하면 "미실시"로 남기고 나머지는 그대로 동작합니다.
 
 ## 3. 처음 실행하기 (Windows)
 
@@ -212,8 +212,9 @@ docker compose exec -T db sh -c "psql -U docgit -d docgit -q -f /tmp/backup.sql"
 | `STORAGE_DIR` | ./storage | 업로드 파일 저장 폴더 |
 | `MAX_FILE_MB` | 20 | 파일 1개 최대 크기 |
 | `PROJECT_QUOTA_MB` | 200 | 프로젝트당 저장 공간 한도 |
-| `ANTHROPIC_API_KEY` | (비움) | 있으면 AI 점검 사용, 없으면 "미실시" |
-| `AI_MODEL` | claude-haiku-5-5 | AI 점검에 쓸 모델 |
+| `GEMINI_API_KEY` | (비움) | 있으면 Gemini 로 AI 점검 (우선) |
+| `ANTHROPIC_API_KEY` | (비움) | Gemini 키가 없을 때 Claude 로 점검. 둘 다 없으면 "미실시" |
+| `AI_MODEL` | Gemini: gemini-flash-lite-latest / Claude: claude-haiku-5-5 | AI 점검에 쓸 모델 |
 | `AI_DAILY_LIMIT` | 5 | 1인 하루 AI 점검 횟수 |
 
 ## 6. API 명세
@@ -511,7 +512,7 @@ npm test
 ```
 
 - 시험 전용 DB(`docgit_test`)를 따로 만들어 쓰므로 실제 데이터는 건드리지 않습니다.
-- 가입 → 프로젝트 → 업로드 → 비교 → 합치기 → 되돌리기 → 첨부·PDF 변환 → 의견 → 점검 → 삭제까지 41개 시험이 들어 있습니다.
+- 가입 → 프로젝트 → 업로드 → 비교 → 합치기 → 되돌리기 → 첨부·PDF 변환 → 의견 → 점검 → 삭제까지 42개 시험이 들어 있습니다.
 
 ## 9. 배포 가이드
 
@@ -569,5 +570,5 @@ api.내도메인.com {
 | `.docx` | 비교만 가능합니다. 합치기는 하지 않습니다(워드의 공동 편집 사용). |
 | PDF 변환 | `.txt` `.md`만 서버에서 변환합니다. `.hwpx`는 한글에서 PDF로 저장해 첨부해야 합니다. |
 | 메일 | 비밀번호 찾기 메일은 아직 서버 로그에만 출력됩니다. |
-| AI 점검 | 키를 넣어 실제 호출하는 시험은 하지 못했습니다(가짜 응답으로 시험). 키를 넣은 뒤 한 번 실행해 보세요. |
+| AI 점검 | Gemini 키로 실제 호출을 확인했습니다. Claude 는 가짜 응답으로만 시험했습니다. 지적의 정확도는 체계적으로 평가하지 않았습니다. |
 | 로그아웃 | 토큰은 만료 전까지 유효합니다. 프런트에서 토큰을 지우는 방식입니다. |

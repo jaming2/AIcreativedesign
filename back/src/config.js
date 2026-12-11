@@ -20,9 +20,11 @@ export const config = {
   storageDir: env.STORAGE_DIR ?? './storage',
   maxFileMb: int(env.MAX_FILE_MB, 20),
   projectQuotaMb: int(env.PROJECT_QUOTA_MB, 200),
+  // GEMINI_API_KEY 가 있으면 Gemini, 아니면 Claude(ANTHROPIC_API_KEY)를 쓴다
   ai: {
-    apiKey: env.ANTHROPIC_API_KEY ?? '',
-    model: env.AI_MODEL ?? 'claude-haiku-5-5',
+    provider: env.GEMINI_API_KEY ? 'gemini' : 'anthropic',
+    apiKey: env.GEMINI_API_KEY || env.ANTHROPIC_API_KEY || '',
+    model: env.AI_MODEL || (env.GEMINI_API_KEY ? 'gemini-flash-lite-latest' : 'claude-haiku-5-5'),
     dailyLimit: int(env.AI_DAILY_LIMIT, 5),
     timeoutMs: int(env.AI_TIMEOUT_MS, 30000),
   },

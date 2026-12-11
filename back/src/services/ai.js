@@ -51,20 +51,45 @@ export function parseAiAnswer(text, paragraphCount) {
 
 export const aiConfigured = () => Boolean(config.ai.apiKey)
 
-export async function askAi(paragraphs, condition, fetchImpl = fetch) {
-  const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': config.ai.apiKey, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({
-      model: config.ai.model,
-      max_tokens: 1500,
-      system: SYSTEM,
-      messages: [{ role: 'user', content: buildUserMessage(paragraphs, condition) }],
+// 제공사마다 다른 것은 주소·요청 모양·답을 꺼내는 곳뿐이다. 보내는 내용과 답 검사는 같다.
+const PROVIDERS = {
+  anthropic: {
+    request: (user) => ({
+      url: 'https://api.anthropic.com/v1/messages',
+      headers: { 'x-api-key': config.ai.apiKey, 'anthropic-version': '2023-06-01' },
+      body: { model: config.ai.model, max_tokens: 1500, system: SYSTEM, messages: [{ role: 'user', content: user }] },
     }),
+    text: (data) => (data.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join(''),
+  },
+  gemini: {
+    request: (user) => ({
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.ai.model)}:generateContent`,
+      headers: { 'x-goog-api-key': config.ai.apiKey }, // 키는 주소가 아니라 헤더로 보낸다 (기록에 남지 않게)
+      body: {
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        // 점검에는 긴 추론이 필요 없어, 기다리는 시간을 줄이도록 낮춘다
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'low' } },
+      },
+    }),
+    text: (data) => {
+      const c = data.candidates?.[0]
+      // 답이 중간에 끊기면 "지적 없음"으로 오해하지 않도록 실패로 처리한다
+      if (!c || (c.finishReason && c.finishReason !== 'STOP')) throw new Error(`AI 답변이 완성되지 않음 (${c?.finishReason ?? '빈 답'})`)
+      return (c.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('')
+    },
+  },
+}
+
+export async function askAi(paragraphs, condition, fetchImpl = fetch) {
+  const provider = PROVIDERS[config.ai.provider]
+  const { url, headers, body } = provider.request(buildUserMessage(paragraphs, condition))
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(config.ai.timeoutMs),
   })
   if (!res.ok) throw new Error(`AI 응답 오류 (${res.status})`)
-  const data = await res.json()
-  const text = (data.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('')
-  return parseAiAnswer(text, paragraphs.length)
+  return parseAiAnswer(provider.text(await res.json()), paragraphs.length)
 }

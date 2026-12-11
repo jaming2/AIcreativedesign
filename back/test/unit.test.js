@@ -189,3 +189,21 @@ test('점검: 분량, 학번 자리, 첨부 PDF 파일명', () => {
   assert.equal(items.find((r) => r.kind === '분량').status, 'fail')
   assert.ok(items.some((r) => r.detail.startsWith('[첨부 최종.pdf]') && r.status === 'fail'))
 })
+
+test('AI 호출(Gemini): 키는 헤더로, 답이 끊기면 실패 처리', async () => {
+  const { config } = await import('../src/config.js')
+  const before = { ...config.ai }
+  Object.assign(config.ai, { provider: 'gemini', apiKey: 'test-key', model: 'gemini-flash-latest' })
+  const reply = (finishReason) => async (url, opt) => {
+    assert.ok(!url.includes('test-key'))
+    assert.equal(opt.headers['x-goog-api-key'], 'test-key')
+    const parts = [{ text: '[{"kind":"구조","detail":"설명","paragraph":1}]' }]
+    return { ok: true, json: async () => ({ candidates: [{ finishReason, content: { parts } }] }) }
+  }
+  try {
+    assert.deepEqual(await ai.askAi(P('문단'), '조건', reply('STOP')), [{ kind: '구조', detail: '설명', paraIdx: 0 }])
+    await assert.rejects(ai.askAi(P('문단'), '조건', reply('MAX_TOKENS')))
+  } finally {
+    Object.assign(config.ai, before)
+  }
+})

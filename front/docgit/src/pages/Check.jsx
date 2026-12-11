@@ -139,7 +139,7 @@ function Ai({ pid, versions, label, setLabel, project }) {
           </div>
         </div>
       </div>
-      <div className="note">문서 본문과 과제 조건이 외부 AI로 전송됩니다. 주민등록번호·전화번호 형태의 글자는 가려서 보냅니다.</div>
+      <div className="note">문서 본문과 과제 조건이 외부 AI(Google Gemini 또는 Claude)로 전송됩니다. 주민등록번호·전화번호 형태의 글자는 가려서 보냅니다. 무료 등급 키는 보낸 내용이 AI 제공사의 서비스 개선에 쓰일 수 있습니다.</div>
       <ErrorNote error={problem} />
       {fresh?.label === label && fresh.skipped && <div className="note warn">{fresh.skipped} 기본 점검 결과만 확인해 주세요.</div>}
 
